@@ -1,0 +1,8 @@
+.conda/
+.pytest_cache/
+__pycache__/
+*.egg-info/
+*.py[cod]
+*.swp
+*.code-workspace
+.ipynb_checkpoints/

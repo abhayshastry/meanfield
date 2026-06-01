@@ -1,0 +1,12 @@
+name: tfim-meanfield
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - numpy
+  - scipy
+  - physics-tenpy
+  - matplotlib
+  - jupyterlab
+  - pytest
+  - pip

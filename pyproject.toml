@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tfim-meanfield"
+version = "0.1.0"
+description = "Reference solvers and mean-field likelihood models for the 1D TFIM"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy",
+    "scipy",
+    "physics-tenpy",
+]
+
+[project.optional-dependencies]
+dev = [
+    "matplotlib",
+    "jupyterlab",
+    "pytest",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
