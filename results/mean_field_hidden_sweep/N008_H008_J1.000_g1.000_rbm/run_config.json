@@ -1,0 +1,20 @@
+{
+  "model": "rbm",
+  "n_visible": 8,
+  "n_hidden": 8,
+  "J": 1.0,
+  "g": 1.0,
+  "epochs": 80,
+  "lr": 0.03,
+  "theta_scale": 0.01,
+  "seed": 11,
+  "data": "data/tfim_z_measurements/tfim_obc_N008_J1.000_g1.000_M010000_seed000_ed.npz",
+  "model_convention": "exp(+H) / Z",
+  "exact_diagnostics": false,
+  "teacher": {
+    "tfim_energy_model": -9.837951447459426,
+    "x_magnetization_model": 0.7479236392260549,
+    "z_magnetization_model": 1.2836953722228372e-14,
+    "zz_nearest_model": 0.5506517619501403
+  }
+}

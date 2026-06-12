@@ -1,0 +1,24 @@
+{
+  "model": "rbm",
+  "n_visible": 20,
+  "n_hidden": 20,
+  "J": 1.0,
+  "g": 2.0,
+  "M": 20000,
+  "epochs": 30,
+  "batch_size": 512,
+  "lr": 0.01,
+  "theta_scale": 0.01,
+  "seed": 11,
+  "data": "data/tfim_z_measurements/tfim_obc_N020_J1.000_g2.000_M020000_seed000_dmrg.npz",
+  "model_convention": "exp(+H) / Z",
+  "training_data": "samples_spins",
+  "probability_table": false,
+  "density_matrix": false,
+  "teacher": {
+    "tfim_energy_teacher": -42.41020731427008,
+    "x_magnetization_teacher": 0.9378745580251623,
+    "z_magnetization_teacher": 4.006992153358584e-15,
+    "zz_nearest_teacher": 0.2576434206980789
+  }
+}

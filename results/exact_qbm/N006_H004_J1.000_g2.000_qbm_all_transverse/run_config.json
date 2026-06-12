@@ -1,0 +1,14 @@
+{
+  "model": "qbm_all_transverse",
+  "model_label": "QBM, X on all sites",
+  "n_visible": 6,
+  "n_hidden": 4,
+  "J": 1.0,
+  "g": 2.0,
+  "epochs": 30,
+  "lr": 0.06,
+  "seed": 11,
+  "data": "data/tfim_z_measurements/tfim_obc_N006_J1.000_g2.000_M010000_seed000_ed.npz",
+  "target": "exact_ed_probabilities",
+  "model_convention": "exp(+H) / Z"
+}

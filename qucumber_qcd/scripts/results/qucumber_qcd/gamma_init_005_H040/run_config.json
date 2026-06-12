@@ -1,0 +1,33 @@
+{
+  "n_visible": 20,
+  "n_hidden": 20,
+  "hidden_values": [
+    40
+  ],
+  "g_values": [
+    0.7,
+    1.0,
+    2.0
+  ],
+  "J": 1.0,
+  "M": 20000,
+  "data_seed": 0,
+  "train_seed": 17,
+  "epochs": 1000,
+  "batch_size": 1024,
+  "lr": 0.01,
+  "weight_decay": 0.0,
+  "k": 5,
+  "gamma_init": 0.1,
+  "gamma_lr_scale": 0.1,
+  "gamma_weight_decay": 0.0001,
+  "theta_scale": 0.01,
+  "checkpoint_interval": 50,
+  "warm_start_root": null,
+  "observable_estimator": "sampled",
+  "num_observable_samples": 8192,
+  "observable_burn_in": 200,
+  "observable_thin": 10,
+  "estimation_seed": 123,
+  "results_dir": "/home/abhay/code/TFIM_meanfield/qucumber_qcd/scripts/results/qucumber_qcd/gamma_init_005_H040"
+}

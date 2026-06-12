@@ -1,0 +1,15 @@
+{
+  "model": "qbm_latent_transverse",
+  "model_label": "QBM, X on latent sites",
+  "n_visible": 4,
+  "n_hidden": 2,
+  "J": 1.0,
+  "g": 2.0,
+  "epochs": 120,
+  "lr": 0.03,
+  "theta_scale": 0.01,
+  "seed": 11,
+  "data": "data/tfim_z_measurements/tfim_obc_N004_J1.000_g2.000_M010000_seed000_ed.npz",
+  "target": "exact_ed_probabilities",
+  "model_convention": "exp(+H) / Z"
+}

@@ -39,6 +39,7 @@ def build_sparse_hamiltonian(params: TFIMParameters) -> sparse.csr_matrix:
     bits = (basis_states[:, None] >> np.arange(n_sites)) & 1
     z_values = 1 - 2 * bits
     diagonal = -params.coupling * np.sum(z_values[:, :-1] * z_values[:, 1:], axis=1)
+    diagonal += -params.longitudinal_field * np.sum(z_values, axis=1)
 
     rows = [basis_states]
     cols = [basis_states]
@@ -74,4 +75,3 @@ def solve_ed(params: TFIMParameters) -> EDResult:
     probabilities = np.square(np.abs(state))
     probabilities /= probabilities.sum()
     return EDResult(float(energy), state, probabilities)
-

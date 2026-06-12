@@ -1,0 +1,27 @@
+{
+  "n_visible": 20,
+  "n_hidden": 20,
+  "hidden_values": [
+    10,
+    20,
+    30,
+    40
+  ],
+  "g_values": [
+    1.0
+  ],
+  "J": 1.0,
+  "M": 20000,
+  "data_seed": 0,
+  "train_seed": 17,
+  "epochs": 200,
+  "batch_size": 1024,
+  "lr": 0.01,
+  "weight_decay": 0.0,
+  "k": 10,
+  "gamma_init": 0.01,
+  "theta_scale": 0.01,
+  "checkpoint_interval": 50,
+  "warm_start_root": "results/qucumber_qcd/mf_warmstarts_tfim_N020_g100",
+  "results_dir": "results/qucumber_qcd/tfim_N020_g100_mf_warmstart_hidden_sweep"
+}

@@ -22,3 +22,11 @@ def test_dmrg_observables_and_samples_use_pauli_convention() -> None:
     assert samples.shape == (10, params.n_sites)
     assert set(np.unique(samples)) <= {-1, 1}
 
+
+def test_dmrg_samples_match_longitudinal_field_sign() -> None:
+    params = TFIMParameters(n_sites=4, coupling=1.0, field=1.0, longitudinal_field=0.3)
+    result = solve_dmrg(params)
+    samples = result.sample_z(n_samples=2_000, rng=np.random.default_rng(11))
+
+    assert np.mean(result.z_expectation) > 0.0
+    assert np.mean(samples) > 0.0

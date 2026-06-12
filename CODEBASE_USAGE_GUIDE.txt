@@ -1,0 +1,983 @@
+TFIM_meanfield codebase usage guide
+===================================
+
+Purpose
+-------
+
+This repository studies Z-basis projective measurement data from 1D spin
+chains and uses that data to train/evaluate RBM and QBM reconstructions.
+
+The baseline teacher is the open-boundary transverse-field Ising model:
+
+    TFIM:
+    H = -J sum_i Z_i Z_{i+1} - g sum_i X_i
+
+The longitudinal-field extension is also supported:
+
+    LTFIM:
+    H = -J sum_i Z_i Z_{i+1} - g sum_i X_i - hz sum_i Z_i
+
+For J >= 0, g >= 0, and hz real, the LTFIM remains stoquastic in the Z basis
+because the off-diagonal terms come only from -g X and are non-positive.
+Jordan-Wigner is used only for the integrable TFIM reference checks. Once
+hz != 0, use ED for small systems and DMRG for larger systems.
+
+The important separation is:
+
+    Reference solvers          -> generate teacher data and correctness checks
+    Z-basis datasets           -> data/tfim_z_measurements/
+    RBM/QBM training           -> likelihood or mean-field likelihood proxy
+    IS/AIS observable checks   -> post-training visible-observable diagnostics
+    TFIM/LTFIM energy          -> diagnostic only, not a training objective
+
+
+Setup
+-----
+
+From the repository root:
+
+    conda env create -f environment.yml
+    conda activate tfim-meanfield
+    python -m pip install -e .
+    pytest
+
+When running through a non-activated shell, use:
+
+    conda run -n tfim-meanfield python <script.py> <args>
+
+Most examples below assume the conda environment is active. The project expects
+Python >= 3.12 plus numpy, scipy, physics-tenpy, matplotlib and pytest.
+
+
+Repository map
+--------------
+
+Top-level documents:
+
+    README.md                         Minimal setup and solver policy.
+    simulate.md                       Source of truth for TFIM convention.
+    data_generation.md                TFIM Z-basis data-generation spec.
+    exact_gradients_small_models.md   Exact small QBM Frechet-gradient spec.
+    small_scale_mean_field_spec.md    Mean-field proxy derivation/spec.
+    CODEBASE_USAGE_GUIDE.txt          This operational guide.
+
+Reference solver code:
+
+    src/tfim_reference/model.py
+        TFIMParameters dataclass.
+        Fields: n_sites, coupling J, transverse field g, longitudinal_field hz,
+        ed_cutoff.
+
+    src/tfim_reference/ed.py
+        Sparse exact diagonalization for small TFIM/LTFIM systems.
+
+    src/tfim_reference/jordan_wigner.py
+        Open-chain Jordan-Wigner TFIM ground-state energy check.
+        Use only when hz == 0.
+
+    src/tfim_reference/dmrg.py
+        TeNPy finite-chain DMRG energy, observables, and Z sampling.
+        This is the usual route for larger TFIM/LTFIM datasets.
+
+Data generation:
+
+    tfim_data_generation/sampling.py
+        Generates ED or DMRG measurement datasets.
+        Convention: bit 0 -> spin +1, bit 1 -> spin -1.
+
+    tfim_data_generation/io.py
+        Saves .npz data and .json metadata.
+        TFIM files start with tfim_obc_.
+        LTFIM files start with ltfim_obc_ and include _hz....
+
+    tfim_data_generation/observables.py
+        Empirical and exact ED observables.
+
+    tfim_data_generation/validation.py
+        Dataset format/metadata checks.
+
+RBM/QBM code:
+
+    exact_qbm/hamiltonians.py
+        ModelSpec dataclass and constructors for exact small models:
+            rbm
+            qbm_latent_transverse
+            qbm_all_transverse
+
+    exact_qbm/train_exact.py
+        Full-batch Adam likelihood-ascent for small exact models.
+
+    exact_qbm/mean_field.py
+        Small-system deterministic product mean-field proxy, gradient checks,
+        and exact/IS diagnostics.
+
+    exact_qbm/mean_field_large.py
+        Large sample-based deterministic mean-field training. This avoids
+        dense probability tables and density matrices.
+
+    exact_qbm/energy.py, exact_qbm/density_observables.py
+        TFIM/LTFIM visible energy and observable diagnostics.
+
+Important scripts:
+
+    tfim_data_generation/scripts/generate_tfim_z_data.py
+    tfim_data_generation/scripts/validate_tfim_z_data.py
+
+    exact_qbm/scripts/train_compare_tfim_sweep.py
+    exact_qbm/scripts/train_mean_field_small.py
+    exact_qbm/scripts/train_mean_field_hidden_sweep.py
+    exact_qbm/scripts/train_large_mean_field.py
+
+    exact_qbm/scripts/importance_sample_visible_observables.py
+    exact_qbm/scripts/annealed_importance_visible_observables.py
+    exact_qbm/scripts/importance_sample_visible_observables_large.py
+
+    exact_qbm/scripts/plot_qbm_advantage_suite.py
+    exact_qbm/scripts/plot_large_is_summary.py
+    exact_qbm/scripts/plot_sweep_from_metrics.py
+    exact_qbm/scripts/plot_training_histories.py
+    exact_qbm/scripts/plot_mean_field_small.py
+    exact_qbm/scripts/check_frechet_gradients.py
+
+
+Class and inheritance structure
+-------------------------------
+
+There is almost no inheritance hierarchy in this codebase. The design is
+dataclass-based composition plus pure functions.
+
+Dataclasses:
+
+    src/tfim_reference/model.py
+        TFIMParameters
+            n_sites, coupling, field, longitudinal_field, ed_cutoff
+
+    src/tfim_reference/ed.py
+        EDResult
+            energy, state, probabilities
+            method: sample_z(...)
+
+    src/tfim_reference/dmrg.py
+        DMRGResult
+            energy, z_expectation, x_expectation, zz_correlations, state
+            method: sample_z(...)
+
+    tfim_data_generation/io.py
+        DatasetPaths
+            npz, json paths
+
+    tfim_data_generation/sampling.py
+        DatasetResult
+            samples_bits, samples_spins, metadata, probabilities, psi0
+
+    exact_qbm/hamiltonians.py
+        ModelSpec
+            name, n_visible, n_hidden, param_names, terms, log_weights,
+            visible_probability, optional visible_gradient
+            property: dims = (2**n_visible, 2**n_hidden)
+
+    exact_qbm/train_exact.py
+        TrainResult
+            theta, metrics, theta_history
+
+    exact_qbm/mean_field.py
+        MeanFieldState
+        MeanFieldProxy
+        ImportanceDiagnostic
+
+    exact_qbm/mean_field_large.py
+        LargeMFParams
+        LargeMFState
+        LargeMFTrainResult
+
+Model constructors:
+
+    make_model(name, n_visible, n_hidden)
+        Dense exact ModelSpec. Use only for small systems.
+
+    make_mean_field_model(name, n_visible, n_hidden)
+        Lightweight ModelSpec with same parameter ordering, for MF-only runs.
+
+Supported model names:
+
+    rbm
+        Classical restricted Boltzmann model. Parameters:
+        visible biases, hidden biases, visible-hidden weights.
+
+    qbm_latent_transverse
+        RBM terms plus hidden transverse fields Gamma_h.
+        This is the scalable QBM variant used for large visible-only data.
+
+    qbm_all_transverse
+        RBM terms plus visible transverse fields Gamma_v and hidden transverse
+        fields Gamma_h. Use mostly for small-system exact/MF comparisons.
+
+
+Data files and outputs
+----------------------
+
+Teacher data live in:
+
+    data/tfim_z_measurements/
+
+Typical TFIM names:
+
+    tfim_obc_N040_J1.000_g1.000_M020000_seed000_dmrg.npz
+    tfim_obc_N040_J1.000_g1.000_M020000_seed000_dmrg.json
+
+Typical LTFIM names:
+
+    ltfim_obc_N020_J1.000_g1.000_hz0.300_M020000_seed000_dmrg.npz
+    ltfim_obc_N020_J1.000_g1.000_hz0.300_M020000_seed000_dmrg.json
+
+The .npz contains:
+
+    samples_bits      shape (M, N), 0/1
+    samples_spins     shape (M, N), +1/-1
+    probabilities     exact ED probability vector, for small ED data
+    psi0              exact ED ground state, unless omitted
+
+The .json contains the model convention, solver used, energies, exact/reference
+observables, and empirical sample observables.
+
+Default training outputs live under:
+
+    results/exact_qbm/
+    results/mean_field_small/
+    results/mean_field_hidden_sweep/
+    results/mean_field_large/
+
+For an ablation suite, prefer a separate subfolder and pass --results-dir
+explicitly. This keeps the default paths unchanged and makes each suite
+reproducible:
+
+    results/<suite_name>/
+    artifacts/<suite_name>/
+
+Each run directory usually contains:
+
+    metrics.csv          human-readable training metrics
+    metrics.npz          array version, for MF scripts
+    params_final.npz     final parameters and parameter names
+    params_history.npz   parameter trajectory
+    run_config.json      exact command/config metadata
+
+
+Correctness checks
+------------------
+
+Full test suite:
+
+    pytest
+
+Focused test subsets:
+
+    pytest tests/test_ed.py tests/test_jordan_wigner.py tests/test_dmrg.py
+        Checks reference solvers, TFIM/JW agreement, DMRG sampling convention,
+        and LTFIM longitudinal-field sign behavior.
+
+    pytest tests/test_tfim_z_sampling.py tests/test_tfim_z_files.py
+        Checks bit/spin convention, ED/DMRG dataset metadata, saved files, and
+        validation.
+
+    pytest tests/test_exact_qbm.py
+        Checks Frechet derivatives, partial trace, exact QBM gradients,
+        analytic RBM/latent-QBM gradients, dense visible marginals, and
+        TFIM/LTFIM energy diagnostics.
+
+    pytest tests/test_mean_field_small.py
+        Checks MF fixed points, classical limits, latent/full equivalences,
+        variational lower-bound behavior, finite-difference MF gradients, and
+        importance-sampling diagnostics.
+
+Script-level checks:
+
+    python exact_qbm/scripts/check_frechet_gradients.py
+
+    python tfim_data_generation/scripts/validate_tfim_z_data.py \
+      data/tfim_z_measurements/tfim_obc_N008_J1.000_g1.000_M010000_seed000_ed.npz \
+      data/tfim_z_measurements/tfim_obc_N008_J1.000_g1.000_M010000_seed000_ed.json
+
+How to judge correctness:
+
+    Exact small training:
+        train_log_likelihood should improve.
+        gradient_norm/max_abs_gradient should decrease or stabilize.
+        TFIM/LTFIM energy is diagnostic only; do not optimize it directly.
+
+    Small mean-field:
+        L_MF_proxy should improve under likelihood ascent.
+        mf_proxy_identity_error and mf_visible_form_error should be near zero.
+        fixed_point_converged_model and fraction_clamped_converged should be
+        close to true/1.
+        finite-difference rows should have small abs_error.
+
+    Large mean-field:
+        Training should finish with finite gradient_norm and finite observable
+        errors.
+        Compare rel_energy_error, rel_x_error, rel_z_error, rel_zz_error, and
+        aggregate_observable_error across hidden size and model type.
+        rel_energy_error refers only to the TFIM/LTFIM ground-state energy.
+        The trainer records rel_energy_error across epochs, so you can inspect
+        learning curves rather than only final values.
+        If the teacher observable is effectively zero, the relative-error field
+        is left blank rather than reporting a misleading ratio.
+        Convergence has two separate meanings:
+            1. Inner MF solve convergence. Check fixed_point_converged_model,
+               fixed_point_residual_model, and inner_fixed_point_convergence_fraction.
+               A row is "inner-converged" only when fixed_point_converged_model=1
+               and fixed_point_residual_model is below fp_tol.
+            2. Outer training stop. The trainer stops either at the hard epoch
+               cap or when the moving-average proxy L_MF_dropdata_ma stops
+               improving for stop_patience epochs after stop_min_epochs.
+               That is an early-stop rule for training, not a guarantee that
+               the model has reached a true optimum.
+        Practical reading rule:
+            If inner residuals are small, inner convergence fraction is close
+            to 1, and L_MF_dropdata_ma has flattened, the run is probably as
+            converged as this approximate trainer is going to get.
+            If the inner residuals are large or the convergence fraction is low,
+            the run is still dominated by approximate inference noise.
+
+    IS/AIS:
+        Compare is_mse_vs_teacher across models at fixed N,H,g.
+        Check ess_fraction. If ESS is tiny, the observable estimate is noisy
+        even when the plotted MSE looks favorable.
+
+
+Generate teacher datasets
+-------------------------
+
+Small TFIM ED dataset:
+
+    python tfim_data_generation/scripts/generate_tfim_z_data.py \
+      --N 8 --J 1.0 --g 1.0 --M 10000 --seed 0 --solver ed \
+      --output-dir data/tfim_z_measurements
+
+Large TFIM DMRG dataset:
+
+    python tfim_data_generation/scripts/generate_tfim_z_data.py \
+      --N 40 --J 1.0 --g 1.0 --M 20000 --seed 0 --solver dmrg \
+      --output-dir data/tfim_z_measurements
+
+Small LTFIM ED dataset:
+
+    python tfim_data_generation/scripts/generate_tfim_z_data.py \
+      --N 8 --J 1.0 --g 1.0 --hz 0.3 --M 10000 --seed 0 --solver ed \
+      --output-dir data/tfim_z_measurements
+
+Large LTFIM DMRG dataset:
+
+    python tfim_data_generation/scripts/generate_tfim_z_data.py \
+      --N 20 --J 1.0 --g 1.0 --hz 0.3 --M 20000 --seed 0 --solver dmrg \
+      --output-dir data/tfim_z_measurements
+
+Auto solver uses ED for N <= 10 and DMRG for N > 10:
+
+    python tfim_data_generation/scripts/generate_tfim_z_data.py \
+      --N 20 --J 1.0 --g 1.0 --M 20000 --seed 0 --solver auto
+
+For TFIM only, JW energy is a useful integrability check. For LTFIM, JW is not
+available, so rely on ED for small N and DMRG convergence/observables for
+larger N.
+
+
+Exact small RBM/QBM ablations
+-----------------------------
+
+This is the dense exact likelihood/Frechet-gradient validation layer. Keep it
+small because the Hilbert space scales as 2**(n_visible + n_hidden).
+
+Standard TFIM exact sweep:
+
+    python exact_qbm/scripts/train_compare_tfim_sweep.py \
+      --n-visible 4 --n-hidden 2 \
+      --g-values 0.5 1.0 2.0 \
+      --M 10000 \
+      --epochs 120 \
+      --lr 0.03 \
+      --theta-scale 0.01 \
+      --models rbm qbm_all_transverse qbm_latent_transverse \
+      --results-dir results/exact_qbm \
+      --plot artifacts/exact_qbm_tfim_sweep_N004_H002_all3.png
+
+Standard LTFIM exact sweep:
+
+    python exact_qbm/scripts/train_compare_tfim_sweep.py \
+      --n-visible 4 --n-hidden 2 \
+      --g-values 0.5 1.0 2.0 \
+      --hz 0.3 \
+      --M 10000 \
+      --epochs 120 \
+      --lr 0.03 \
+      --models rbm qbm_all_transverse qbm_latent_transverse \
+      --results-dir results/ltfim_exact_qbm \
+      --plot artifacts/ltfim_exact_qbm_N004_H002_hz030.png
+
+Plot final metrics again from saved files:
+
+    python exact_qbm/scripts/plot_sweep_from_metrics.py \
+      --n-visible 4 --n-hidden 2 \
+      --g-values 0.5 1.0 2.0 \
+      --M 10000 \
+      --models rbm qbm_all_transverse qbm_latent_transverse \
+      --results-dir results/exact_qbm \
+      --output artifacts/exact_qbm_tfim_sweep_N004_H002_replot.png
+
+
+Small mean-field ablations
+--------------------------
+
+This compares the deterministic MF proxy against exact dense diagnostics where
+possible.
+
+N=4, H=2, all models, with importance diagnostics and finite-difference check:
+
+    python exact_qbm/scripts/train_mean_field_small.py \
+      --n-visible 4 --n-hidden 2 \
+      --g-values 0.5 1.0 2.0 \
+      --M 10000 \
+      --epochs 40 \
+      --lr 0.03 \
+      --models rbm qbm_all_transverse qbm_latent_transverse \
+      --importance-samples 10000 \
+      --fd-check \
+      --results-dir results/mean_field_small \
+      --sweep-plot artifacts/mean_field_small_sweep_N004_H002.png \
+      --history-plot artifacts/mean_field_small_training_histories_N004_H002.png
+
+LTFIM version:
+
+    python exact_qbm/scripts/train_mean_field_small.py \
+      --n-visible 4 --n-hidden 2 \
+      --g-values 0.5 1.0 2.0 \
+      --hz 0.3 \
+      --M 10000 \
+      --epochs 40 \
+      --lr 0.03 \
+      --models rbm qbm_all_transverse qbm_latent_transverse \
+      --importance-samples 10000 \
+      --fd-check \
+      --results-dir results/ltfim_mean_field_small \
+      --sweep-plot artifacts/ltfim_mean_field_small_N004_H002_hz030.png \
+      --history-plot artifacts/ltfim_mean_field_small_histories_N004_H002_hz030.png
+
+
+Hidden-unit mean-field ablations
+--------------------------------
+
+This asks: as hidden units increase, which model gets closer to the teacher
+visible observables?
+
+N=8 TFIM hidden sweep:
+
+    python exact_qbm/scripts/train_mean_field_hidden_sweep.py \
+      --n-visible 8 \
+      --hidden-values 2 4 6 8 12 32 \
+      --g-values 0.5 1.0 2.0 \
+      --M 10000 \
+      --epochs 80 \
+      --lr 0.03 \
+      --models rbm qbm_all_transverse qbm_latent_transverse \
+      --results-dir results/mean_field_hidden_sweep \
+      --plot artifacts/mean_field_hidden_sweep_N008.png
+
+Focused H=10 run for IS/AIS:
+
+    python exact_qbm/scripts/train_mean_field_hidden_sweep.py \
+      --n-visible 8 \
+      --hidden-values 10 \
+      --g-values 0.5 1.0 2.0 \
+      --M 10000 \
+      --epochs 80 \
+      --models rbm qbm_latent_transverse \
+      --results-dir results/mean_field_hidden_sweep \
+      --plot artifacts/mean_field_hidden_sweep_N008_H010.png
+
+
+Large sample-based mean-field ablations
+---------------------------------------
+
+This is the scalable training path. It trains from visible samples and avoids
+dense probability vectors/density matrices. For large N, use:
+
+    rbm
+    qbm_latent_transverse
+
+Keep qbm_all_transverse mainly for small systems; visible transverse fields are
+not directly observed in Z-basis data and add another possible bottleneck.
+Large-scale sweeps should default to RBM and qbm_latent_transverse only.
+Use qbm_all_transverse only when you explicitly want the small-system
+diagnostic variant.
+For qbm_latent_transverse, the visible transverse fields start at exactly zero
+and the hidden transverse fields are initialized as random values centered at
+`gamma_mean` (default `0.01`) with spread `gamma_scale` (default `0.001`), so the
+starting Gamma_h values are deliberately offset away from zero.
+Use `--theta-scale` for weights and biases, `--gamma-mean` for the hidden
+transverse offset, and `--gamma-scale` for the hidden transverse spread.
+If you want the transverse fields to start even stronger, raise `--gamma-mean`
+without changing the rest of the model.
+This default came from focused `N=20, g=0.7, H=20/40/60/80/100` ablations:
+a tight spread, `gamma_scale=0.001`, improved average latent-QBM energy ROE
+relative to `gamma_scale=0.01`, and `gamma_mean=0.01` gave the best average
+and worst-case energy ROE among `0.01, 0.02, 0.05, 0.10` at that spread.
+The default optimizer is AdamW. L-BFGS is only an optional polishing step for
+moderate-sized problems (`--polish-lbfgs`).
+Large-scale AdamW updates are now accepted through a fixed-monitor proxy
+line search by default. AdamW proposes a direction, then the trainer tries a
+backtracked step and accepts it only if `L_MF_dropdata` improves on the fixed
+monitor subset. Disable this only for diagnostics with `--no-monitor-ascent`.
+The run logs `accepted_steps_total`, `rejected_steps_total`,
+`line_search_trials_total`, and `monitor_ascent_enabled`.
+The large trainer does not create plots unless you explicitly pass `--plot`;
+for sweeps, prefer writing metrics first and using a separate plotting script.
+The large-scale trainer now defaults to `--epochs 100`, a longer moving-average
+window, more early-stop patience, a larger fixed monitor subset, and a higher
+inner fixed-point iteration cap.
+If you need checkpoint ROE values at 10, 20, 30, 40, ... for the full run,
+disable early stopping by setting `--stop-min-epochs 100` on the training
+command so every requested checkpoint is available.
+The checkpoint ROE plots also overlay the final post-training point as a star
+marker, so you can see the trained endpoint even when a checkpoint ladder is
+sparse.
+The inner fixed-point inference is warm-started and relaxed; max-iteration
+termination is treated as approximate inference, not exact convergence.
+Per-epoch metrics include the fixed-point residual, convergence fraction, a
+smoothed proxy curve, and the rel_*_error columns for tracked observables.
+
+N=20 TFIM, H=20:
+
+    python exact_qbm/scripts/train_large_mean_field.py \
+      --n-visible 20 --n-hidden 20 \
+      --g-values 0.5 1.0 2.0 \
+      --M 20000 \
+      --epochs 100 \
+      --batch-size 1024 \
+      --lr 0.01 \
+      --models rbm qbm_latent_transverse \
+      --results-dir results/mean_field_large \
+      --plot artifacts/mean_field_large_N020_H020.png
+
+N=20 LTFIM, H=10:
+
+    python exact_qbm/scripts/train_large_mean_field.py \
+      --n-visible 20 --n-hidden 10 \
+      --g-values 0.5 1.0 2.0 \
+      --hz 0.3 \
+      --M 20000 \
+      --epochs 100 \
+      --batch-size 1024 \
+      --lr 0.01 \
+      --models rbm qbm_latent_transverse \
+      --results-dir results/ltfim_mean_field_large \
+      --plot artifacts/ltfim_mean_field_large_N020_H010_hz030.png
+
+
+Large N=40 TFIM hidden sweep with DMRG data and IS
+--------------------------------------------------
+
+This is the current large-scale ablation recipe.
+
+1. Generate DMRG Z-measurement datasets. Do this for each g:
+
+       python tfim_data_generation/scripts/generate_tfim_z_data.py \
+         --N 40 --J 1.0 --g 0.5 --M 20000 --seed 0 --solver dmrg \
+         --output-dir data/tfim_z_measurements
+
+       python tfim_data_generation/scripts/generate_tfim_z_data.py \
+         --N 40 --J 1.0 --g 1.0 --M 20000 --seed 0 --solver dmrg \
+         --output-dir data/tfim_z_measurements
+
+       python tfim_data_generation/scripts/generate_tfim_z_data.py \
+         --N 40 --J 1.0 --g 2.0 --M 20000 --seed 0 --solver dmrg \
+         --output-dir data/tfim_z_measurements
+
+2. Train RBM and latent-transverse QBM for H = 20,40,80,120:
+
+       python exact_qbm/scripts/train_large_mean_field.py \
+         --n-visible 40 --n-hidden 20 \
+         --g-values 0.5 1.0 2.0 \
+         --M 20000 \
+         --epochs 100 \
+         --batch-size 1024 \
+         --lr 0.01 \
+         --models rbm qbm_latent_transverse \
+         --results-dir results/tfim_N040_hidden_sweep_is \
+         --plot artifacts/tfim_N040_hidden_sweep_is/mean_field_large_N040_H020.png
+
+       python exact_qbm/scripts/train_large_mean_field.py \
+         --n-visible 40 --n-hidden 40 \
+         --g-values 0.5 1.0 2.0 \
+         --M 20000 \
+         --epochs 100 \
+         --batch-size 1024 \
+         --lr 0.01 \
+         --models rbm qbm_latent_transverse \
+         --results-dir results/tfim_N040_hidden_sweep_is \
+         --plot artifacts/tfim_N040_hidden_sweep_is/mean_field_large_N040_H040.png
+
+       python exact_qbm/scripts/train_large_mean_field.py \
+         --n-visible 40 --n-hidden 80 \
+         --g-values 0.5 1.0 2.0 \
+         --M 20000 \
+         --epochs 100 \
+         --batch-size 1024 \
+         --lr 0.01 \
+         --models rbm qbm_latent_transverse \
+         --results-dir results/tfim_N040_hidden_sweep_is \
+         --plot artifacts/tfim_N040_hidden_sweep_is/mean_field_large_N040_H080.png
+
+       python exact_qbm/scripts/train_large_mean_field.py \
+         --n-visible 40 --n-hidden 120 \
+         --g-values 0.5 1.0 2.0 \
+         --M 20000 \
+         --epochs 100 \
+         --batch-size 1024 \
+         --lr 0.01 \
+         --models rbm qbm_latent_transverse \
+         --results-dir results/tfim_N040_hidden_sweep_is \
+         --plot artifacts/tfim_N040_hidden_sweep_is/mean_field_large_N040_H120.png
+
+3. Make capacity plots from saved training metrics:
+
+       python exact_qbm/scripts/plot_qbm_advantage_suite.py \
+         --results-dir results/tfim_N040_hidden_sweep_is \
+         --output-dir artifacts/tfim_N040_hidden_sweep_is \
+         --n-visible 40
+
+4. Run scalable IS for the trained large models:
+
+       python exact_qbm/scripts/importance_sample_visible_observables_large.py \
+         --n-visible 40 \
+         --n-hidden-values 20 40 80 120 \
+         --g-values 0.5 1.0 2.0 \
+         --M 20000 \
+         --num-samples 50000 \
+         --proposal symmetrized_mixture \
+         --models rbm qbm_latent_transverse \
+         --results-dir results/tfim_N040_hidden_sweep_is \
+         --output results/tfim_N040_hidden_sweep_is/N040_visible_is_50k.csv
+
+5. Plot the scalable IS comparison:
+
+       python exact_qbm/scripts/plot_large_is_summary.py \
+         --input results/tfim_N040_hidden_sweep_is/N040_visible_is_50k.csv \
+         --output-dir artifacts/tfim_N040_hidden_sweep_is
+
+Expected outputs:
+
+    results/tfim_N040_hidden_sweep_is/capacity_summary.csv
+    results/tfim_N040_hidden_sweep_is/N040_visible_is_50k.csv
+    artifacts/tfim_N040_hidden_sweep_is/mean_field_large_capacity_summary.png
+    artifacts/tfim_N040_hidden_sweep_is/mean_field_large_capacity_by_field.png
+    artifacts/tfim_N040_hidden_sweep_is/visible_is_mse_by_field.png
+    artifacts/tfim_N040_hidden_sweep_is/visible_is_ess_by_field.png
+
+
+Visible-observable IS/AIS checks
+--------------------------------
+
+There are two IS paths.
+
+Small/exact-ish IS:
+
+    exact_qbm/scripts/importance_sample_visible_observables.py
+
+Use this for smaller N where model visible marginals/diagnostics can still be
+handled comfortably.
+
+Example:
+
+    python exact_qbm/scripts/importance_sample_visible_observables.py \
+      --n-visible 8 --n-hidden 8 \
+      --g-values 0.5 1.0 2.0 \
+      --M 10000 \
+      --num-samples 200000 \
+      --proposal symmetrized_mixture \
+      --results-dir results/mean_field_hidden_sweep \
+      --output-stem results/mean_field_hidden_sweep/N008_H008_visible_is
+
+Large scalable IS:
+
+    exact_qbm/scripts/importance_sample_visible_observables_large.py
+
+Use this for N=20, N=40, N=50 style runs. It samples visible configurations and
+computes self-normalized estimates of visible observables and relative energy
+error without enumerating 2**N states.
+
+Example:
+
+    python exact_qbm/scripts/importance_sample_visible_observables_large.py \
+      --n-visible 40 \
+      --n-hidden-values 20 40 80 120 \
+      --g-values 0.5 1.0 2.0 \
+      --M 20000 \
+      --num-samples 50000 \
+      --proposal symmetrized_mixture \
+      --models rbm qbm_latent_transverse \
+      --results-dir results/tfim_N040_hidden_sweep_is \
+      --output results/tfim_N040_hidden_sweep_is/N040_visible_is_50k.csv
+
+AIS:
+
+    exact_qbm/scripts/annealed_importance_visible_observables.py
+
+AIS is useful when plain IS has poor ESS, but it is more expensive.
+For the large-scale path, use
+
+    exact_qbm/scripts/annealed_importance_visible_observables_large.py
+
+with `--ess-fraction-threshold` to select the low-ESS rows from the IS CSV.
+
+Example:
+
+    python exact_qbm/scripts/annealed_importance_visible_observables.py \
+      --n-visible 20 --n-hidden 50 \
+      --g-values 0.5 1.0 2.0 \
+      --M 20000 \
+      --num-chains 50000 \
+      --num-betas 256 \
+      --mh-steps 1 \
+      --results-dir results/mean_field_large \
+      --output-stem results/mean_field_large/N020_H050_visible_ais \
+      --plot artifacts/mean_field_large_N020_H050_ais_observable_comparison.png
+
+
+Recommended ablation plan
+-------------------------
+
+Use a layered plan. Do not begin with the largest system.
+
+1. Exact small sanity layer:
+
+       N = 4 or 5
+       H = 2 or 3
+       models = rbm, qbm_all_transverse, qbm_latent_transverse
+       solver = ED
+
+   Goal: verify gradients, likelihood behavior, and whether QBM-all has any
+   visible advantage when exact training is available.
+
+2. Small MF bridge:
+
+       N = 4 or 8
+       hidden sweep
+       models = all three
+       diagnostics = MF metrics plus IS/AIS where affordable
+
+   Goal: see whether the deterministic MF approximation preserves the exact
+   small-system ranking.
+
+3. Large visible-only layer:
+
+       N = 20, 40, 50
+       hidden sweep
+       models = rbm, qbm_latent_transverse
+       solver = DMRG
+       diagnostics = large MF metrics plus scalable IS
+
+   Goal: compare visible Z-observable reconstruction at fixed hidden capacity.
+
+4. LTFIM harder-teacher layer:
+
+       add --hz 0.3 or another fixed longitudinal field
+       small systems: ED, all three models
+       large systems: DMRG, rbm and qbm_latent_transverse
+
+   Goal: test whether a less symmetric non-integrable teacher changes the
+   RBM-vs-QBM ranking.
+
+Always create suite-specific folders:
+
+    results/<suite_name>/
+    artifacts/<suite_name>/
+
+and pass them explicitly through --results-dir, --plot, --output-dir, or
+--output. Do not change script defaults just to run a new ablation.
+
+
+Interpreting RBM vs QBM results
+-------------------------------
+
+The expectation "QBM should beat RBM at the same hidden size" is not guaranteed
+by the current deterministic MF training setup.
+
+Important caveats:
+
+    qbm_latent_transverse adds transverse fields only on hidden units.
+        In the deterministic product-MF model this may not produce strong
+        visible transverse response. The architecture can be more expressive
+        in principle while the chosen approximation/training path still fails
+        to expose that advantage.
+
+    qbm_all_transverse can create visible transverse magnetization.
+        But visible X is not directly observed in Z-projective data. Use it
+        mostly for exact/small-system diagnostics.
+
+    Large-N comparisons are about visible observables.
+        Z data constrains visible Z statistics directly. X and energy
+        diagnostics are inferred through the trained model and are not direct
+        labels.
+
+    IS/AIS rankings must be read together with ESS.
+        A low-error point with tiny ess_fraction is not a strong win.
+        For large runs, prefer relative energy error as the primary tracked
+        number and use the observable-specific rel_*_error fields for x/z/zz
+        comparisons when the teacher value is nonzero.
+        Large-run plots should usually be read per g value, not averaged across
+        g, because the training difficulty changes sharply with field.
+
+
+Useful plotting commands
+------------------------
+
+Plot TFIM solver energy comparison:
+
+    python scripts/plot_energy_comparison.py
+
+Plot large-system energy comparison:
+
+    python scripts/plot_large_energy_comparison.py
+
+Plot large-run relative energy error across epochs, split by g:
+
+    python exact_qbm/scripts/plot_large_energy_relative_error.py \
+      --results-dir results/tfim_N020_hidden_sweep_relerr \
+      --output-dir artifacts/tfim_N020_hidden_sweep_relerr \
+      --n-visible 20
+
+Track checkpointed ROE with IS/AIS at selected epochs:
+
+    python exact_qbm/scripts/track_large_checkpoint_roe.py \
+      --results-dir results/tfim_N020_checkpoint_roe \
+      --artifacts-dir artifacts/tfim_N020_checkpoint_roe \
+      --n-visible 20 \
+      --n-hidden-values 20 40 60 80 \
+      --checkpoints 10 20 30 40 50 60 70 80 90 100
+
+Plot the runs you already have
+------------------------------
+
+These commands read existing `results/...` folders and write fresh figures to
+the matching `artifacts/...` folder. They do not retrain models.
+
+If you want latent-QBM vs RBM across hidden size for the same g, use the
+large-run epoch plot or the checkpoint ROE plot and inspect one field at a
+time:
+
+    python exact_qbm/scripts/plot_large_energy_relative_error.py \
+      --results-dir results/tfim_N020_checkpoint_roe \
+      --output-dir artifacts/tfim_N020_checkpoint_roe \
+      --n-visible 20
+
+    python exact_qbm/scripts/track_large_checkpoint_roe.py \
+      --results-dir results/tfim_N020_checkpoint_roe \
+      --artifacts-dir artifacts/tfim_N020_checkpoint_roe \
+      --n-visible 20 \
+      --n-hidden-values 20 40 60 80 \
+      --checkpoints 10 20 30 40 50 60 70 80 90 100
+
+This gives you, for each g, one plot with one line per hidden size and model.
+Use the file ending in `g0.500`, `g1.000`, or `g2.000` when you want a single
+field slice.
+
+For the latest `N=20, g=0.1/0.3/0.5` monitor-ascent sweep, the clean hidden
+comparison plot is:
+
+    python exact_qbm/scripts/plot_energy_roe_vs_hidden_by_g.py \
+      --capacity-csv results/tfim_N020_g010_g030_g050_monitor_ascent/capacity_summary.csv \
+      --output artifacts/tfim_N020_g010_g030_g050_monitor_ascent/energy_roe_vs_hidden_by_g.png
+
+If you want a hidden-size summary across g, use the suite summary plots:
+
+    python exact_qbm/scripts/plot_qbm_advantage_suite.py \
+      --results-dir results/tfim_N040_hidden_sweep_is \
+      --output-dir artifacts/qbm_advantage_suite \
+      --n-visible 40
+
+    python exact_qbm/scripts/plot_large_is_summary.py \
+      --input results/tfim_N040_hidden_sweep_is/N040_visible_is_50k.csv \
+      --output-dir artifacts/tfim_N040_hidden_sweep_is
+
+    python exact_qbm/scripts/plot_large_ais_summary.py \
+      --input results/tfim_N040_hidden_sweep_is/N040_visible_ais_lowess_2k_b064.csv \
+      --trace-input results/tfim_N040_hidden_sweep_is/N040_visible_ais_lowess_2k_b064_trace.csv \
+      --output-dir artifacts/tfim_N040_hidden_sweep_is
+
+If you want checkpoint ROE at a specific epoch ladder, the CSV is the clean
+source of truth:
+
+    results/<suite>/checkpoint_roe.csv
+
+and the corresponding per-g plots are:
+
+    artifacts/<suite>/checkpoint_rel_energy_error_g0.500.png
+    artifacts/<suite>/checkpoint_rel_energy_error_g1.000.png
+    artifacts/<suite>/checkpoint_rel_energy_error_g2.000.png
+
+For a quick custom slice, filter the CSV by `g`, `n_hidden`, and `model`
+before plotting. This is usually the easiest way to compare, for example,
+latent-QBM hidden sizes at the same field without rerunning training.
+
+Plot generated Z-basis dataset accuracy:
+
+    python scripts/plot_tfim_z_generation_accuracy.py
+
+Plot small MF outputs from existing files:
+
+    python exact_qbm/scripts/plot_mean_field_small.py \
+      --n-visible 4 --n-hidden 2 \
+      --g-values 0.5 1.0 2.0 \
+      --models rbm qbm_all_transverse qbm_latent_transverse \
+      --sweep-output artifacts/mean_field_small_sweep_N004_H002.png \
+      --history-output artifacts/mean_field_small_training_histories_N004_H002.png
+
+
+Common pitfalls
+---------------
+
+Do not train by minimizing TFIM/LTFIM energy. Likelihood or L_MF_proxy is the
+training objective; physical energy is only a diagnostic.
+
+Do not use exact dense QBM routines for large N/H. Use train_large_mean_field.py
+and importance_sample_visible_observables_large.py.
+
+Remember the model-density convention in exact_qbm:
+
+    rho(theta) = exp(+H_theta) / Z
+
+This is not the physical TFIM Hamiltonian sign convention; it is the
+RBM/QBM density convention for likelihood training.
+
+For ED teacher data, N > 10 is disabled unless force_ed=True is passed. Use
+DMRG/auto for larger systems.
+
+For hz != 0, do not use Jordan-Wigner as the teacher/reference. Use ED for
+small LTFIM and DMRG for large LTFIM.
+
+For visible transverse fields in qbm_all_transverse, classical visible data has
+data-side <X_i> = 0. The model-side visible <X_i> can be nonzero.
+
+When plain IS has very small ess_fraction, increase --num-samples, try AIS, or
+treat the plotted comparison as a noisy diagnostic rather than a final ranking.
+
+How to tell whether mean-field converged
+----------------------------------------
+
+Do not look for a single "converged / not converged" flag for the whole run.
+Instead check both of these:
+
+    Inner solver:
+        fixed_point_converged_model should usually be 1.
+        fixed_point_residual_model should be below fp_tol.
+        inner_fixed_point_convergence_fraction should be close to 1 over the run.
+
+    Outer training:
+        L_MF_dropdata_ma should flatten out.
+        If it keeps bouncing or drifting, the optimizer has not stabilized.
+        If the run stops because of the epoch cap, it may still be useful but
+        is not automatically converged.
+
+The most reliable way to inspect this is to look at the per-epoch metrics.csv
+for the run and check the columns above together, rather than relying on the
+final energy alone.

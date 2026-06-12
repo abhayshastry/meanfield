@@ -1,0 +1,22 @@
+{
+  "n_visible": 20,
+  "n_hidden": 20,
+  "g_values": [
+    0.7,
+    1.0,
+    2.0
+  ],
+  "J": 1.0,
+  "M": 20000,
+  "data_seed": 0,
+  "train_seed": 17,
+  "epochs": 200,
+  "batch_size": 1024,
+  "lr": 0.01,
+  "weight_decay": 0.0,
+  "k": 10,
+  "gamma_init": 0.01,
+  "theta_scale": 0.01,
+  "checkpoint_interval": 50,
+  "results_dir": "results/qucumber_qcd/tfim_N020_g070_g100_g200"
+}

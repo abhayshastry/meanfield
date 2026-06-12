@@ -1,0 +1,6 @@
+N_values: [12, 16, 20]
+J: 1.0
+g_values: [0.5, 1.0, 2.0]
+c_values: [250, 500, 1000]
+seed: 0
+solver: auto

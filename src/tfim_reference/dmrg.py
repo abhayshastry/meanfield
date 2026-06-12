@@ -28,10 +28,12 @@ class DMRGResult:
         """Draw projective samples encoded as Pauli-Z eigenvalues."""
         if n_samples < 1:
             raise ValueError("n_samples must be positive")
+        self.state.canonical_form()
         outcomes = [
-            self.state.sample_measurements(rng=rng)[0] for _ in range(n_samples)
+            self.state.sample_measurements(rng=rng, norm_tol=1.0e-8)[0]
+            for _ in range(n_samples)
         ]
-        return (1 - 2 * np.asarray(outcomes)).astype(np.int8)
+        return (2 * np.asarray(outcomes) - 1).astype(np.int8)
 
 
 def solve_dmrg(
@@ -46,6 +48,7 @@ def solve_dmrg(
             "Jy": 0.0,
             "Jz": -4.0 * params.coupling,
             "hx": 2.0 * params.field,
+            "hz": 2.0 * params.longitudinal_field,
             "bc_MPS": "finite",
         }
     )
@@ -72,4 +75,3 @@ def solve_dmrg(
         zz_correlations=4.0 * state.correlation_function("Sz", "Sz"),
         state=state,
     )
-

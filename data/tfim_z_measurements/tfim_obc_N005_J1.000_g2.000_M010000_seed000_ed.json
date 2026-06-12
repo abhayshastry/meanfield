@@ -1,0 +1,54 @@
+{
+  "stage": "tfim_z_basis_data_generation",
+  "model": "TFIM",
+  "boundary_condition": "open",
+  "source_of_truth": "simulate.md",
+  "N": 5,
+  "J": 1.0,
+  "g": 2.0,
+  "M": 10000,
+  "seed": 0,
+  "sampling_basis": "Z",
+  "bit_convention": "0 -> +1, 1 -> -1",
+  "solver_for_samples": "exact_diagonalization",
+  "energy_exact_diagonalization": -10.503877297734327,
+  "energy_dmrg": -10.503877297734334,
+  "energy_jordan_wigner": -10.503877297734341,
+  "observables_exact": {
+    "mean_z": [
+      5.065392549852277e-16,
+      4.996003610813204e-16,
+      2.7755575615628914e-16,
+      4.718447854656915e-16,
+      4.579669976578771e-16
+    ],
+    "mean_x": [
+      0.9676960889214562,
+      0.9369624229681139,
+      0.9349293083818337,
+      0.9369624229681139,
+      0.9676960889214563
+    ],
+    "zz_nearest": [
+      0.25012007712919637,
+      0.25757223957699815,
+      0.25757223957699815,
+      0.25012007712919665
+    ]
+  },
+  "observables_empirical": {
+    "mean_z": [
+      0.0218,
+      0.0012,
+      0.0068,
+      0.0008,
+      -0.002
+    ],
+    "zz_nearest": [
+      0.2506,
+      0.254,
+      0.2752,
+      0.2508
+    ]
+  }
+}

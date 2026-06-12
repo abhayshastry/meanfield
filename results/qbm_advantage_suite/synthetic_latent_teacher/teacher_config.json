@@ -1,0 +1,9 @@
+{
+  "teacher_model": "qbm_latent_transverse",
+  "n_visible": 6,
+  "n_hidden": 4,
+  "teacher_seed": 2026,
+  "teacher_scale": 0.35,
+  "teacher_gamma_scale": 0.8,
+  "teacher_log_likelihood_limit": -3.7748096344361515
+}

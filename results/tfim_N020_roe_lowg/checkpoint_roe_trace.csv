@@ -1,0 +1,2 @@
+epoch,n_hidden,g,model,selected_method,is_ess_fraction,ais_ess_fraction
+20.0,30,0.3,rbm,ais,0.0003880840040988189,0.0020548488232835084

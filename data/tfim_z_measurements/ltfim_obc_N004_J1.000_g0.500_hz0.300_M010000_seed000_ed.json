@@ -1,0 +1,53 @@
+{
+  "stage": "tfim_z_basis_data_generation",
+  "model": "TFIM",
+  "teacher_model": "LTFIM",
+  "boundary_condition": "open",
+  "source_of_truth": "simulate.md",
+  "N": 4,
+  "J": 1.0,
+  "g": 0.5,
+  "hz": 0.3,
+  "hamiltonian": "-J sum_i Z_i Z_(i+1) - g sum_i X_i - hz sum_i Z_i",
+  "stoquastic_for": "g >= 0 with computational Z basis",
+  "M": 10000,
+  "seed": 0,
+  "sampling_basis": "Z",
+  "bit_convention": "0 -> +1, 1 -> -1",
+  "solver_for_samples": "exact_diagonalization",
+  "energy_exact_diagonalization": -4.5013986551715615,
+  "energy_dmrg": -4.501398655171568,
+  "energy_jordan_wigner": null,
+  "observables_exact": {
+    "mean_z": [
+      0.9267650793449439,
+      0.9712598165421381,
+      0.9712598165421381,
+      0.9267650793449439
+    ],
+    "mean_x": [
+      0.37225783946388874,
+      0.23126655819505113,
+      0.2312665581950511,
+      0.3722578394638888
+    ],
+    "zz_nearest": [
+      0.9067395287374526,
+      0.9455802625054681,
+      0.9067395287374527
+    ]
+  },
+  "observables_empirical": {
+    "mean_z": [
+      0.9266,
+      0.9712,
+      0.9726,
+      0.9254
+    ],
+    "zz_nearest": [
+      0.9066,
+      0.9478,
+      0.9072
+    ]
+  }
+}
